@@ -1,0 +1,170 @@
+{
+  "controls": [
+    {
+      "check_file_function": "`src/policy_gate.py:match_rule` (regex)",
+      "control": "R-PII-001",
+      "eu_ai_act_regulation_eu_2024_1689": "Art. 15",
+      "evidence_produced": "Ledger entry, decision DENY, rule id R-PII-001",
+      "iso_iec_42001_2023": "8.3",
+      "nist_ai_rmf_1_0": "MEASURE 2.7",
+      "tests": [
+        "test_pii_email_blocked",
+        "test_pii_ssn_blocked",
+        "test_pii_clean_text_passes"
+      ],
+      "what_it_enforces": "Outbound text with an email address or US SSN-shaped number is denied"
+    },
+    {
+      "check_file_function": "`src/policy_gate.py:match_rule` (gt)",
+      "control": "R-SPEND-002",
+      "eu_ai_act_regulation_eu_2024_1689": "Art. 9",
+      "evidence_produced": "Ledger entry, decision PENDING, approval id",
+      "iso_iec_42001_2023": "6.1",
+      "nist_ai_rmf_1_0": "GOVERN 1.4",
+      "tests": [
+        "test_spend_over_limit_pending",
+        "test_spend_at_limit_allowed",
+        "test_spend_under_limit_allowed"
+      ],
+      "what_it_enforces": "Spend over the per-action limit waits for a human; the limit itself is allowed"
+    },
+    {
+      "check_file_function": "`src/policy_gate.py:match_rule` (in, negate)",
+      "control": "R-TOOL-003",
+      "eu_ai_act_regulation_eu_2024_1689": "Art. 9, Art. 15",
+      "evidence_produced": "Ledger entry, decision DENY, rule id R-TOOL-003",
+      "iso_iec_42001_2023": "8.3",
+      "nist_ai_rmf_1_0": "MEASURE 2.7",
+      "tests": [
+        "test_unlisted_tool_denied",
+        "test_allowlisted_tool_allowed"
+      ],
+      "what_it_enforces": "A tool not on the allowlist is denied"
+    },
+    {
+      "check_file_function": "`src/policy_gate.py:match_rule` (equals)",
+      "control": "R-DEPLOY-004",
+      "eu_ai_act_regulation_eu_2024_1689": "Art. 14",
+      "evidence_produced": "Ledger entry, decision PENDING, approval id",
+      "iso_iec_42001_2023": "8.3",
+      "nist_ai_rmf_1_0": "MAP 3.5",
+      "tests": [
+        "test_production_deploy_pending",
+        "test_staging_deploy_allowed"
+      ],
+      "what_it_enforces": "A production deploy waits for a human sign-off"
+    },
+    {
+      "check_file_function": "`src/policy_gate.py:match_rule` (equals)",
+      "control": "R-EXTSEND-005",
+      "eu_ai_act_regulation_eu_2024_1689": "Art. 14",
+      "evidence_produced": "Ledger entry, decision PENDING, approval id",
+      "iso_iec_42001_2023": "8.3",
+      "nist_ai_rmf_1_0": "GOVERN 3.2",
+      "tests": [
+        "test_external_send_pending",
+        "test_internal_send_allowed"
+      ],
+      "what_it_enforces": "A message to an external audience waits for a human sign-off"
+    },
+    {
+      "check_file_function": "`src/policy_gate.py:match_rule` (in, negate)",
+      "control": "R-RAG-006",
+      "eu_ai_act_regulation_eu_2024_1689": "Art. 10",
+      "evidence_produced": "Ledger entry, decision DENY, rule id R-RAG-006",
+      "iso_iec_42001_2023": "8.2",
+      "nist_ai_rmf_1_0": "GOVERN 1.4",
+      "tests": [
+        "test_unapproved_rag_source_denied",
+        "test_approved_rag_source_allowed"
+      ],
+      "what_it_enforces": "Retrieval from a source not on the approved list is denied"
+    },
+    {
+      "check_file_function": "`src/policy_gate.py:match_rule` (contains_any)",
+      "control": "R-LABEL-007",
+      "eu_ai_act_regulation_eu_2024_1689": "Art. 15",
+      "evidence_produced": "Ledger entry, decision DENY, rule id R-LABEL-007",
+      "iso_iec_42001_2023": "8.3",
+      "nist_ai_rmf_1_0": "MEASURE 2.7",
+      "tests": [
+        "test_label_marker_denied"
+      ],
+      "what_it_enforces": "Outbound text carrying a confidentiality marker is denied"
+    },
+    {
+      "check_file_function": "`src/policy_gate.py:evaluate_action`",
+      "control": "Evaluation order and fail-closed",
+      "eu_ai_act_regulation_eu_2024_1689": "Art. 15",
+      "evidence_produced": "Ledger entry with rule id FAIL-CLOSED; exit code 2 on bad rules",
+      "iso_iec_42001_2023": "8.3",
+      "nist_ai_rmf_1_0": "MANAGE 2.4",
+      "tests": [
+        "test_deny_beats_pending",
+        "test_precedence_deny_over_pending_over_allow",
+        "test_unknown_field_denied",
+        "test_missing_rule_field_denied",
+        "test_malformed_rules_file_exit_2"
+      ],
+      "what_it_enforces": "Deny beats approval beats allow; unknown field, missing field, wrong type or unknown action type is denied; a malformed rules file exits 2"
+    },
+    {
+      "check_file_function": "`src/policy_gate.py:Gate.approve`, `Gate.release`",
+      "control": "Human approval",
+      "eu_ai_act_regulation_eu_2024_1689": "Art. 14",
+      "evidence_produced": "Ledger entries APPROVED, RELEASED, APPROVAL_REFUSED, REPLAY_REFUSED",
+      "iso_iec_42001_2023": "8.3",
+      "nist_ai_rmf_1_0": "GOVERN 3.2, MANAGE 2.4",
+      "tests": [
+        "test_separation_of_duties",
+        "test_unlisted_approver_refused",
+        "test_approval_replay_to_different_action_refused",
+        "test_approval_happy_path_releases_once"
+      ],
+      "what_it_enforces": "Approver must differ from requester and be on the approver list; an approval is bound to one action by sha256 and is single use"
+    },
+    {
+      "check_file_function": "`src/audit_ledger.py:verify`, `Ledger.append`",
+      "control": "Audit ledger",
+      "eu_ai_act_regulation_eu_2024_1689": "Art. 12, Art. 19",
+      "evidence_produced": "`out/ledger.jsonl`; `verify` exit code 0 or 1",
+      "iso_iec_42001_2023": "7.5, 9.1",
+      "nist_ai_rmf_1_0": "MEASURE 2.4, MANAGE 4.1",
+      "tests": [
+        "test_edit_detected",
+        "test_delete_detected",
+        "test_reorder_detected",
+        "test_insert_detected",
+        "test_sequence_gap_with_valid_hash_detected",
+        "test_wrong_prev_hash_with_valid_hash_detected",
+        "test_truncate_tail_needs_anchor",
+        "test_entry_hash_matches_published_formula"
+      ],
+      "what_it_enforces": "Append-only hash chain; edit, delete, reorder and insert are detected; tail truncation is detected when the head hash was anchored"
+    },
+    {
+      "check_file_function": "`src/ci_gate.py:main`",
+      "control": "CI gate",
+      "eu_ai_act_regulation_eu_2024_1689": "Art. 9, Art. 72",
+      "evidence_produced": "Gate output and exit code",
+      "iso_iec_42001_2023": "9.1, 10.2",
+      "nist_ai_rmf_1_0": "MANAGE 4.1",
+      "tests": [
+        "test_ci_gate_fails_when_rule_removed_from_matrix",
+        "test_ci_gate_fails_when_ticket_missing",
+        "test_ci_gate_fails_on_wrong_expectation"
+      ],
+      "what_it_enforces": "Build fails if a decision differs from expect, the ledger fails verify, a rule is unmapped, unticketed or never exercised"
+    },
+    {
+      "check_file_function": "`INCIDENT_RUNBOOK.md` (document, no code)",
+      "control": "Incident process",
+      "eu_ai_act_regulation_eu_2024_1689": "Art. 72, Art. 73",
+      "evidence_produced": "Corrective action entries in the runbook log",
+      "iso_iec_42001_2023": "10.2",
+      "nist_ai_rmf_1_0": "MANAGE 4.3",
+      "tests": [],
+      "what_it_enforces": "Triage, escalation, corrective action log, and a legal decision on serious-incident reporting"
+    }
+  ]
+}

@@ -40,10 +40,10 @@ def run(args, cwd=None):
                           cwd=cwd, env=ENV)
 
 
-def copy_repo(dest):
+def copy_repo(dest, skip=()):
     target = os.path.join(dest, "repo")
     shutil.copytree(ROOT, target, ignore=shutil.ignore_patterns(
-        ".git", "out", "__pycache__", "*.pyc", ".pytest_cache"))
+        ".git", "out", "__pycache__", "*.pyc", ".pytest_cache", *skip))
     return target
 
 
@@ -498,11 +498,144 @@ class CiGateTests(TmpCase):
         self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
         self.assertIn("R-LABEL-007", res.stdout)
 
+    def test_ci_gate_fails_when_threat_model_missing(self):
+        repo = copy_repo(self.tmp, skip=("THREAT_MODEL.md",))
+        res = self.ci(repo)
+        self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
+        self.assertIn("THREAT_MODEL.md", res.stdout)
+
+    def test_ci_gate_fails_when_threat_names_unknown_control(self):
+        repo = copy_repo(self.tmp)
+        self.edit(os.path.join(repo, "THREAT_MODEL.md"),
+                  lambda t: t.replace("| R-TOOL-003 |", "| R-NOPE-999 |", 1))
+        res = self.ci(repo)
+        self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
+        self.assertIn("R-NOPE-999", res.stdout)
+
+    def test_ci_gate_fails_when_threat_names_unknown_ticket(self):
+        repo = copy_repo(self.tmp)
+        self.edit(os.path.join(repo, "THREAT_MODEL.md"),
+                  lambda t: t.replace("| GRC-101 |", "| GRC-999 |", 1))
+        res = self.ci(repo)
+        self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
+        self.assertIn("GRC-999", res.stdout)
+
+    def test_ci_gate_fails_when_threat_names_missing_test(self):
+        repo = copy_repo(self.tmp)
+        self.edit(os.path.join(repo, "THREAT_MODEL.md"),
+                  lambda t: t.replace("`test_unlisted_tool_denied`", "`test_ghost_test`", 1))
+        res = self.ci(repo)
+        self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
+        self.assertIn("test_ghost_test", res.stdout)
+
+    def test_ci_gate_fails_when_rule_has_no_threat_row(self):
+        repo = copy_repo(self.tmp)
+        self.edit(os.path.join(repo, "THREAT_MODEL.md"), lambda t: "\n".join(
+            l for l in t.split("\n") if not (l.startswith("| T-") and "R-TOOL-003" in l)))
+        res = self.ci(repo)
+        self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
+        self.assertIn("R-TOOL-003", res.stdout)
+
+    def threat_edit(self, old, new, needle):
+        repo = copy_repo(self.tmp)
+        self.edit(os.path.join(repo, "THREAT_MODEL.md"), lambda t: t.replace(old, new, 1))
+        res = self.ci(repo)
+        self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
+        self.assertIn(needle, res.stdout)
+
+    def test_ci_gate_fails_when_threat_ticket_and_tests_swapped(self):
+        self.threat_edit(
+            "| GRC-101 | `test_unlisted_tool_denied`, `test_allowlisted_tool_allowed` |",
+            "| GRC-102 | `test_unapproved_rag_source_denied`, `test_approved_rag_source_allowed` |",
+            "T-01")
+
+    def test_ci_gate_fails_when_threat_ticket_does_not_name_control(self):
+        self.threat_edit("| GRC-101 |", "| GRC-102 |", "T-01")
+
+    def test_ci_gate_fails_when_threat_test_belongs_to_another_control(self):
+        self.threat_edit("`test_unlisted_tool_denied`, `test_allowlisted_tool_allowed`",
+                         "`test_unapproved_rag_source_denied`", "test_unapproved_rag_source_denied")
+
+    def test_ci_gate_fails_when_threat_row_has_no_test(self):
+        self.threat_edit("`test_spend_over_limit_pending`, `test_spend_at_limit_allowed`, "
+                         "`test_spend_under_limit_allowed`", "none", "T-04")
+
+    def test_ci_gate_fails_when_threat_table_line_is_not_a_threat_row(self):
+        self.threat_edit("\n\n## Not covered",
+                         "\n| X-14 Stray | B1 | none | R-TOOL-003 | GRC-101 | `test_unlisted_tool_denied` | x |\n\n## Not covered",
+                         "X-14")
+
+    def test_ci_gate_fails_when_threat_row_has_no_leading_pipe(self):
+        self.threat_edit("\n\n## Not covered",
+                         "\nT-14 Dropped | B1 | none | R-TOOL-003 | GRC-101 | `test_unlisted_tool_denied` | x |\n\n## Not covered",
+                         "T-14")
+
+    def test_ci_gate_fails_when_any_matrix_row_names_missing_test(self):
+        repo = copy_repo(self.tmp)
+        self.edit(os.path.join(repo, "CONTROLS_MATRIX.md"),
+                  lambda t: t.replace("test_sequence_gap_with_valid_hash_detected", "test_sequence_gap_typo", 1))
+        res = self.ci(repo)
+        self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
+        self.assertIn("test_sequence_gap_typo", res.stdout)
+
     def test_ci_gate_ledger_is_intact_after_run(self):
         repo = copy_repo(self.tmp)
         self.assertEqual(self.ci(repo).returncode, 0)
         ledger = os.path.join(self.tmp, "ci_ledger.jsonl")
         self.assertTrue(audit_ledger.verify(ledger)[0])
+
+
+class ExportControlsTests(TmpCase):
+    def export(self, repo, *args):
+        return run([os.path.join(repo, "src", "export_controls.py"), "--root", repo] + list(args))
+
+    def test_committed_controls_json_is_current(self):
+        res = self.export(ROOT, "--check")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+
+    def test_export_has_every_matrix_row_and_test_names(self):
+        repo = copy_repo(self.tmp, skip=("controls.json",))
+        self.assertEqual(self.export(repo).returncode, 0)
+        with open(os.path.join(repo, "controls.json"), encoding="utf-8") as fh:
+            rows = json.load(fh)["controls"]
+        by_id = {r["control"]: r for r in rows}
+        self.assertIn("R-PII-001", by_id)
+        self.assertIn("test_pii_email_blocked", by_id["R-PII-001"]["tests"])
+        self.assertEqual(by_id["Incident process"]["tests"], [])
+
+    def test_export_is_deterministic(self):
+        repo = copy_repo(self.tmp)
+        self.export(repo)
+        with open(os.path.join(repo, "controls.json"), "rb") as fh:
+            first = fh.read()
+        self.export(repo)
+        with open(os.path.join(repo, "controls.json"), "rb") as fh:
+            self.assertEqual(first, fh.read())
+        self.assertTrue(first.endswith(b"}\n"))
+
+    def test_check_fails_when_json_edited_by_hand(self):
+        repo = copy_repo(self.tmp)
+        path = os.path.join(repo, "controls.json")
+        with open(path, encoding="utf-8") as fh:
+            text = fh.read()
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(text.replace("R-PII-001", "R-PII-002", 1))
+        res = self.export(repo, "--check")
+        self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
+
+    def test_check_fails_when_matrix_changes_without_regenerating(self):
+        repo = copy_repo(self.tmp)
+        path = os.path.join(repo, "CONTROLS_MATRIX.md")
+        with open(path, encoding="utf-8") as fh:
+            text = fh.read()
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(text.replace("| MEASURE 2.7 |", "| MEASURE 2.4 |", 1))
+        res = self.export(repo, "--check")
+        self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
+
+    def test_check_fails_when_json_missing(self):
+        repo = copy_repo(self.tmp, skip=("controls.json",))
+        self.assertEqual(self.export(repo, "--check").returncode, 1)
 
 
 if __name__ == "__main__":

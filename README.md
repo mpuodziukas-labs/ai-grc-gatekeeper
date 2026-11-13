@@ -17,16 +17,18 @@ Teams are letting AI agents call tools, send messages, spend money and deploy co
 | `src/policy_gate.py` | Seven written rules decide each action: deny, wait for a human, or allow. Deny beats wait, wait beats allow. Anything the gate cannot judge is denied. A bad rules file stops the run with exit 2. A requester cannot approve their own action, and an approval works for one action only. | `python3 src/policy_gate.py evaluate examples/actions.jsonl --ledger out/ledger.jsonl` |
 | `src/audit_ledger.py` | Each log entry carries the hash of the one before it. An edit, delete, reorder or insert changes the chain and `verify` says where. | `python3 src/audit_ledger.py verify out/ledger.jsonl` |
 | `src/ci_gate.py` | Every example action gets the decision its `expect` field states, the ledger verifies, every rule is mapped in `CONTROLS_MATRIX.md` to a test that exists, every rule has a `RISK_REGISTER.md` ticket, and every rule is exercised by at least one example. | `python3 src/ci_gate.py` |
+| `src/export_controls.py` | `controls.json` is derived from the mapping table in `CONTROLS_MATRIX.md`, and `--check` fails when the committed file has drifted. | `python3 src/export_controls.py --check` |
+| `THREAT_MODEL.md` | Data flow, trust boundaries and a threat table that ties each threat to a control, a ticket and tests. `src/ci_gate.py` fails the build when a row names something that does not exist or a rule has no row. | `python3 src/ci_gate.py` |
 
 ## Real output
 
-`bash check.sh` (tests, then mutation check, then CI gate):
+`bash check.sh` (tests, then mutation check, then CI gate, then controls export check):
 
 ```
 == tests
-.......................................................
+.........................................................................
 ----------------------------------------------------------------------
-Ran 55 tests in 0.851s
+Ran 73 tests in 2.527s
 
 OK
 == mutants
@@ -49,14 +51,28 @@ baseline: unmutated copy passes
   killed   head anchor check removed
   killed   ledger append forgets the previous hash
   killed   unexercised-rule check removed
+  killed   missing threat model not a failure
+  killed   threat control lookup removed
+  killed   threat ticket lookup removed
+  killed   rule-without-threat-row check removed
+  killed   threat ticket must name the control check removed
+  killed   threat test must belong to the control check removed
+  killed   threat row without a test check removed
+  killed   stray threat table line check removed
+  killed   pipe-less threat table line check removed
+  killed   matrix-wide test existence check removed
+  killed   controls.json drift check removed
   killed   missing-field fail-closed removed
-mutants 19/19 killed
+mutants 30/30 killed
 == ci gate
 CI GATE: decisions match expect: 15/15
 CI GATE: ledger chain intact, head matches the hash written this run: yes
 CI GATE: rules mapped in CONTROLS_MATRIX.md with an existing test: 7/7
 CI GATE: rules with a RISK_REGISTER ticket: 7/7
+CI GATE: threat rows checked against matrix, register and tests: 13
 CI GATE: GREEN
+== controls export
+EXPORT: controls.json matches CONTROLS_MATRIX.md
 CHECK: GREEN
 ```
 
@@ -107,7 +123,7 @@ To make the check block merges, set the `compliance-gate` job in `.github/workfl
 ## Honesty statement
 
 - Every count in this repository comes from running the code. `bash check.sh` reproduces the test count, the mutant count and the 15/15, 7/7 and 7/7 results shown above.
-- The mutation check proves the tests have teeth. It breaks the code on purpose in 19 named ways, such as turning a deny into an allow or removing the separation-of-duties check, and each break must make a test fail. While building it, two ledger checks survived because other checks covered for them; I added two tests that isolate them, and all 19 are now killed.
+- The mutation check proves the tests have teeth. It breaks the code on purpose in 30 named ways, such as turning a deny into an allow or removing the separation-of-duties check, and each break must make a test fail. Early on, two ledger checks survived because other checks covered for them; I added two tests that isolate them. All 30 mutants are now killed.
 - A gap is reported, never passed. Empty input, an unmapped rule, a rule no example exercises, a malformed rules file or a damaged ledger turns the result RED instead of quietly passing.
 
 ## Limitations
@@ -127,6 +143,10 @@ To make the check block merges, set the `compliance-gate` job in `.github/workfl
 | `src/policy_gate.py` | Rule evaluation, fail-closed behaviour, human approval |
 | `src/audit_ledger.py` | Append-only hash-chained log and `verify` |
 | `src/ci_gate.py` | The CI check over decisions, ledger, mapping and tickets |
+| `src/export_controls.py` | Derives `controls.json` from the controls matrix; `--check` detects drift |
+| `controls.json` | Machine-readable copy of the controls matrix, generated, not hand-edited |
+| `THREAT_MODEL.md` | Scope, data flow, trust boundaries, threat table, what is not covered |
+| `AGENTS.md` | Contribution rules for coding agents and humans |
 | `tests/test_compliance.py` | The unit tests |
 | `tests/mutants.py` | Mutation check |
 | `examples/actions.jsonl` | Synthetic agent actions, each with an `expect` field |

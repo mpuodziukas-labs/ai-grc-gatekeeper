@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One command, one verdict: unit tests, mutation check, then the CI gate.
+# One command, one verdict: unit tests, mutation check, the CI gate, then the controls.json drift check.
 # Any failing step makes the whole run RED and the exit code 1.
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")" || exit 1
@@ -19,6 +19,7 @@ step() {
 step "tests" "$PY" -m unittest discover -s tests
 TAIL=30 step "mutants" "$PY" tests/mutants.py
 TAIL=8 step "ci gate" "$PY" src/ci_gate.py
+step "controls export" "$PY" src/export_controls.py --check
 
 if [ "$status" -eq 0 ]; then
   echo "CHECK: GREEN"
