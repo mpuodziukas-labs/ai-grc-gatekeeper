@@ -10,6 +10,7 @@ CLI:  python3 src/policy_gate.py evaluate ACTIONS.jsonl [--rules FILE] [--ledger
 import argparse
 import hashlib
 import json
+import math
 import os
 import re
 import sys
@@ -50,7 +51,7 @@ def _is_str_list(value):
 
 def validate_rules(data):
     _need(isinstance(data, dict), "rules file must be a JSON object")
-    _need(data.get("version") == 1, "version must be 1")
+    _need(type(data.get("version")) is int and data["version"] == 1, "version must be 1")
     for key in ("approvers", "action_types", "known_fields"):
         _need(_is_str_list(data.get(key)), "%s must be a non-empty list of strings" % key)
     rules = data.get("rules")
@@ -80,8 +81,8 @@ def validate_rules(data):
         if op in ("in", "contains_any"):
             _need(_is_str_list(value), "%s: value must be a list of strings" % rid)
         if op == "gt":
-            _need(isinstance(value, (int, float)) and not isinstance(value, bool),
-                  "%s: gt needs a number" % rid)
+            _need(isinstance(value, (int, float)) and not isinstance(value, bool)
+                  and math.isfinite(value), "%s: gt needs a finite number" % rid)
         if op == "regex":
             _need(isinstance(value, str), "%s: regex needs a string" % rid)
             try:
@@ -117,7 +118,7 @@ def match_rule(rule, action):
     elif op == "in":
         hit = actual in value
     elif op == "gt":
-        if isinstance(actual, bool) or not isinstance(actual, (int, float)):
+        if isinstance(actual, bool) or not isinstance(actual, (int, float)) or math.isnan(actual):
             raise CannotEvaluate("field %s must be a number for %s" % (field, rule["id"]))
         hit = actual > value
     else:
@@ -206,8 +207,11 @@ class Gate:
         self._log(actor, "approval:%s" % approval_id, decision, [])
         return False, reason
 
+    def _record(self, approval_id):
+        return self._approvals.get(approval_id) if isinstance(approval_id, str) else None
+
     def approve(self, approval_id, approver):
-        rec = self._approvals.get(approval_id)
+        rec = self._record(approval_id)
         if rec is None or rec["status"] != "pending":
             return self._refuse(approver, approval_id, "APPROVAL_REFUSED",
                                 "no pending approval with that id")
@@ -222,10 +226,10 @@ class Gate:
         return True, "approved"
 
     def release(self, approval_id, action):
-        rec = self._approvals.get(approval_id)
+        rec = self._record(approval_id)
         if rec is None or rec["status"] != "approved":
             return self._refuse("gate", approval_id, "APPROVAL_REFUSED", "approval is not in approved state")
-        if action_hash(action) != rec["action_hash"]:
+        if not isinstance(action, dict) or action_hash(action) != rec["action_hash"]:
             return self._refuse("gate", approval_id, "REPLAY_REFUSED",
                                 "approval was granted for a different action")
         rec["status"] = "used"
@@ -238,7 +242,7 @@ def read_actions(path):
         with open(path, encoding="utf-8") as fh:
             rows = [x for x in fh.read().split("\n") if x.strip()]
         return [json.loads(x) for x in rows]
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:
         raise InputError("cannot read actions: %s" % exc)
 
 

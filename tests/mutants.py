@@ -30,7 +30,7 @@ MUTANTS = [
     ("approver list check removed", "src/policy_gate.py",
      'if approver not in self.rules["approvers"]:', "if False:"),
     ("approval replay binding removed", "src/policy_gate.py",
-     'if action_hash(action) != rec["action_hash"]:', "if False:"),
+     'or action_hash(action) != rec["action_hash"]:', "or False:"),
     ("ledger sequence check removed", "src/audit_ledger.py",
      'if entry["seq"] != pos:', "if False:"),
     ("ledger prev_hash link check removed", "src/audit_ledger.py",
@@ -78,6 +78,16 @@ MUTANTS = [
     ("missing-field fail-closed removed", "src/policy_gate.py",
      'raise CannotEvaluate("field %s is required by %s but missing" % (field, rule["id"]))',
      "return False"),
+    ("NaN amount fail-closed removed", "src/policy_gate.py",
+     " or math.isnan(actual):", ":"),
+    ("non-finite gt limit accepted in rules", "src/policy_gate.py",
+     "and math.isfinite(value), ", ", "),
+    ("boolean version accepted in rules", "src/policy_gate.py",
+     'type(data.get("version")) is int and ', ""),
+    ("approval id type check removed", "src/policy_gate.py",
+     "if isinstance(approval_id, str) else None", "if True else None"),
+    ("ledger append I/O error left unwrapped", "src/audit_ledger.py",
+     'raise LedgerError("cannot append to %s: %s" % (self.path, exc))', "raise"),
 ]
 
 

@@ -7,6 +7,7 @@ import datetime
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -636,6 +637,146 @@ class ExportControlsTests(TmpCase):
     def test_check_fails_when_json_missing(self):
         repo = copy_repo(self.tmp, skip=("controls.json",))
         self.assertEqual(self.export(repo, "--check").returncode, 1)
+
+
+class HostileInputTests(TmpCase):
+    def good_rules(self):
+        with open(RULES_PATH, encoding="utf-8") as fh:
+            return json.load(fh)
+
+    def test_nan_amount_denied(self):
+        d = self.decide(act("spend", amount_usd=float("nan")))
+        self.assertEqual(d["outcome"], "DENY")
+        self.assertEqual(d["rule_ids"], ["FAIL-CLOSED"])
+
+    def test_nan_amount_read_from_json_text_denied(self):
+        action = json.loads('{"id":"n-1","type":"spend","requester":"agent-a","amount_usd":NaN}')
+        self.assertEqual(self.decide(action)["outcome"], "DENY")
+
+    def test_rules_version_true_rejected(self):
+        broken = self.good_rules()
+        broken["version"] = True
+        with self.assertRaises(policy_gate.RulesError):
+            policy_gate.validate_rules(broken)
+
+    def test_gt_rule_with_non_finite_limit_rejected(self):
+        for bad in (float("nan"), float("inf")):
+            broken = self.good_rules()
+            for rule in broken["rules"]:
+                if rule["match"]["op"] == "gt":
+                    rule["match"]["value"] = bad
+            with self.assertRaises(policy_gate.RulesError):
+                policy_gate.validate_rules(broken)
+
+    def test_unhashable_approval_id_refused(self):
+        led = audit_ledger.Ledger(os.path.join(self.tmp, "l.jsonl"), clock=fixed_clock)
+        gate = policy_gate.Gate(self.rules, led)
+        self.assertFalse(gate.approve(["APR-1"], "risk-officer")[0])
+        self.assertFalse(gate.release({"id": 1}, act("deploy", environment="production"))[0])
+
+    def test_release_with_non_object_action_refused(self):
+        led = audit_ledger.Ledger(os.path.join(self.tmp, "l.jsonl"), clock=fixed_clock)
+        gate = policy_gate.Gate(self.rules, led)
+        action = act("deploy", environment="production")
+        aid = gate.evaluate(action)["approval_id"]
+        self.assertTrue(gate.approve(aid, "risk-officer")[0])
+        self.assertFalse(gate.release(aid, ["not", "an", "object"])[0])
+        self.assertTrue(gate.release(aid, action)[0])
+
+    def test_ledger_path_that_is_a_directory_raises_ledger_error(self):
+        with self.assertRaises(audit_ledger.LedgerError):
+            audit_ledger.Ledger(self.tmp, clock=fixed_clock).append("a", "b", "ALLOW", [])
+
+    def test_cli_exits_2_when_ledger_path_is_a_directory(self):
+        res = run([os.path.join(SRC, "policy_gate.py"), "evaluate",
+                   os.path.join(ROOT, "examples", "actions.jsonl"), "--ledger", self.tmp])
+        self.assertEqual(res.returncode, 2, res.stdout + res.stderr)
+        self.assertNotIn("Traceback", res.stderr)
+
+    def test_verify_path_with_nul_byte_raises_ledger_error(self):
+        with self.assertRaises(audit_ledger.LedgerError):
+            audit_ledger.verify("ledger\0.jsonl")
+
+    def test_append_path_with_nul_byte_raises_ledger_error(self):
+        with self.assertRaises(audit_ledger.LedgerError):
+            audit_ledger.Ledger("ledger\0.jsonl", clock=fixed_clock).append("a", "b", "ALLOW", [])
+
+    def test_actions_file_nested_too_deep_exits_2(self):
+        path = os.path.join(self.tmp, "deep.jsonl")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write("[" * 200000 + "]" * 200000 + "\n")
+        res = run([os.path.join(SRC, "policy_gate.py"), "evaluate", path,
+                   "--ledger", os.path.join(self.tmp, "l.jsonl")])
+        self.assertEqual(res.returncode, 2, res.stdout + res.stderr)
+        self.assertNotIn("Traceback", res.stderr)
+
+    def test_empty_actions_file_exits_2(self):
+        path = os.path.join(self.tmp, "none.jsonl")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write("\n\n")
+        res = run([os.path.join(SRC, "policy_gate.py"), "evaluate", path,
+                   "--ledger", os.path.join(self.tmp, "l.jsonl")])
+        self.assertEqual(res.returncode, 2)
+
+    def test_duplicate_action_ids_get_separate_approvals(self):
+        led = audit_ledger.Ledger(os.path.join(self.tmp, "l.jsonl"), clock=fixed_clock)
+        gate = policy_gate.Gate(self.rules, led)
+        first = gate.evaluate(act("deploy", environment="production"))
+        second = gate.evaluate(act("deploy", environment="production"))
+        self.assertNotEqual(first["approval_id"], second["approval_id"])
+
+
+class ReadmeDriftTests(TmpCase):
+    """Every number the README prints must match what the tools print now."""
+
+    def readme(self):
+        with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as fh:
+            return fh.read()
+
+    def example_count(self):
+        with open(os.path.join(ROOT, "examples", "actions.jsonl"), encoding="utf-8") as fh:
+            return len([x for x in fh.read().split("\n") if x.strip()])
+
+    def test_test_count_matches(self):
+        found = re.findall(r"Ran (\d+) tests", self.readme())
+        self.assertEqual(len(found), 1)
+        suite = unittest.defaultTestLoader.discover(os.path.join(ROOT, "tests"))
+        self.assertEqual(int(found[0]), suite.countTestCases())
+
+    def test_mutant_counts_match(self):
+        sys.path.insert(0, os.path.join(ROOT, "tests"))
+        import mutants
+        text = self.readme()
+        total = len(mutants.MUTANTS)
+        self.assertEqual(re.findall(r"mutants (\d+)/(\d+) killed", text), [(str(total), str(total))])
+        self.assertIn("in %d named ways" % total, text)
+        self.assertIn("All %d mutants are now killed" % total, text)
+        self.assertEqual(text.count("  killed   "), total)
+
+    def test_policy_gate_block_matches_real_output(self):
+        res = run([os.path.join(SRC, "policy_gate.py"), "evaluate",
+                   os.path.join(ROOT, "examples", "actions.jsonl"),
+                   "--ledger", os.path.join(self.tmp, "l.jsonl")])
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        text = self.readme()
+        for line in res.stdout.rstrip("\n").split("\n"):
+            self.assertIn("\n" + line + "\n", text, "README is missing or has a stale line: " + line)
+
+    def test_ci_gate_lines_match_real_output(self):
+        res = run([os.path.join(SRC, "ci_gate.py"), "--ledger", os.path.join(self.tmp, "l.jsonl")])
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        lines = res.stdout.rstrip("\n").split("\n")
+        self.assertGreaterEqual(len(lines), 6)
+        text = self.readme()
+        for line in lines:
+            self.assertIn("\n" + line + "\n", text, "README is missing or has a stale line: " + line)
+
+    def test_rule_and_example_counts_match(self):
+        text = self.readme()
+        self.assertIn("The %d examples" % self.example_count(), text)
+        self.assertEqual(len(self.rules["rules"]), 7)
+        self.assertIn("Seven written rules", text)
+        self.assertIn("The seven rules", text)
 
 
 if __name__ == "__main__":

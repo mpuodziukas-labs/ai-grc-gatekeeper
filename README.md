@@ -28,7 +28,7 @@ Teams are letting AI agents call tools, send messages, spend money and deploy co
 == tests
 .........................................................................
 ----------------------------------------------------------------------
-Ran 73 tests in 2.527s
+Ran 91 tests in 2.527s
 
 OK
 == mutants
@@ -63,7 +63,12 @@ baseline: unmutated copy passes
   killed   matrix-wide test existence check removed
   killed   controls.json drift check removed
   killed   missing-field fail-closed removed
-mutants 30/30 killed
+  killed   NaN amount fail-closed removed
+  killed   non-finite gt limit accepted in rules
+  killed   boolean version accepted in rules
+  killed   approval id type check removed
+  killed   ledger append I/O error left unwrapped
+mutants 35/35 killed
 == ci gate
 CI GATE: decisions match expect: 15/15
 CI GATE: ledger chain intact, head matches the hash written this run: yes
@@ -123,14 +128,17 @@ To make the check block merges, set the `compliance-gate` job in `.github/workfl
 ## Honesty statement
 
 - Every count in this repository comes from running the code. `bash check.sh` reproduces the test count, the mutant count and the 15/15, 7/7 and 7/7 results shown above.
-- The mutation check proves the tests have teeth. It breaks the code on purpose in 30 named ways, such as turning a deny into an allow or removing the separation-of-duties check, and each break must make a test fail. Early on, two ledger checks survived because other checks covered for them; I added two tests that isolate them. All 30 mutants are now killed.
+- The mutation check proves the tests have teeth. It breaks the code on purpose in 35 named ways, such as turning a deny into an allow or removing the separation-of-duties check, and each break must make a test fail. Early on, two ledger checks survived because other checks covered for them, so two tests now isolate them. All 35 mutants are now killed.
 - A gap is reported, never passed. Empty input, an unmapped rule, a rule no example exercises, a malformed rules file or a damaged ledger turns the result RED instead of quietly passing.
+- The numbers in this file are tested. `ReadmeDriftTests` in `tests/test_compliance.py` fails when the test count, the mutant count, the policy gate output or the CI gate output printed above no longer matches what the tools print.
+- Hostile input is tested: a NaN amount is denied, a rules file with a non-finite limit or a boolean version is rejected, and a ledger path that cannot be written ends in exit 2 with a plain message, not a traceback.
 
-## Limitations
+## What this does not show
 
 - Integrity, not authenticity. The ledger shows that history changed. It has no signature, so it does not show who wrote an entry. Entries removed from the end are caught only if you recorded the head hash somewhere the writer cannot edit (`verify FILE --head HASH`). Someone who can rewrite the whole file and your record of the head can rewrite history.
 - Synthetic actions. The 15 examples are invented to exercise each rule. They are not production traffic, and the pattern rules (email, SSN shape, confidentiality words) catch common shapes only.
 - Approver identity is a plain string in this reference, and approvals are held in memory for the life of the process. A real deployment needs authenticated identities and a persistent approval store.
+- The spend rule compares one number to one limit. A negative amount is below the limit and is allowed; nothing checks that the amount is the real cost.
 - Actions of a known type that match no rule are allowed. The rules are a deny list plus two allowlists, not a default-deny policy.
 - The mapping to NIST AI RMF 1.0, ISO/IEC 42001:2023 and Regulation (EU) 2024/1689 is the author's judgment, for an assessor to accept or change. Confirm clause text against the published standard.
 - This is not a legal opinion and does not tell you whether any law applies to your system.

@@ -57,6 +57,12 @@ class Ledger:
         stamp = self.clock()
         if stamp.tzinfo is None:
             raise ValueError("clock must return a timezone-aware datetime")
+        try:
+            return self._append(stamp, actor, action, decision, rule_ids)
+        except (OSError, ValueError) as exc:
+            raise LedgerError("cannot append to %s: %s" % (self.path, exc))
+
+    def _append(self, stamp, actor, action, decision, rule_ids):
         seq, prev = self._tail()
         entry = {
             "seq": seq + 1,
@@ -82,7 +88,7 @@ def _read_lines(path):
         with open(path, "rb") as fh:
             raw = fh.read()
         text = raw.decode("utf-8")
-    except (OSError, UnicodeDecodeError) as exc:
+    except (OSError, ValueError) as exc:  # ValueError covers bad UTF-8 and NUL in the path
         raise LedgerError("unreadable: %s" % exc)
     lines = text.split("\n")
     if lines and lines[-1] == "":
