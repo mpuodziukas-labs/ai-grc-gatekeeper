@@ -133,7 +133,7 @@ To make the check block merges, set the `compliance-gate` job in `.github/workfl
 - The numbers in this file are tested. `ReadmeDriftTests` in `tests/test_compliance.py` fails when the test count, the mutant count, the policy gate output or the CI gate output printed above no longer matches what the tools print.
 - Hostile input is tested: a NaN amount is denied, a rules file with a non-finite limit or a boolean version is rejected, and a ledger path that cannot be written ends in exit 2 with a plain message, not a traceback.
 
-## What this does not show
+## Limitations
 
 - Integrity, not authenticity. The ledger shows that history changed. It has no signature, so it does not show who wrote an entry. Entries removed from the end are caught only if you recorded the head hash somewhere the writer cannot edit (`verify FILE --head HASH`). Someone who can rewrite the whole file and your record of the head can rewrite history.
 - Synthetic actions. The 15 examples are invented to exercise each rule. They are not production traffic, and the pattern rules (email, SSN shape, confidentiality words) catch common shapes only.
