@@ -225,6 +225,19 @@ class Gate:
         self._log(approver, "approval:%s" % approval_id, "APPROVED", [])
         return True, "approved"
 
+    def deny(self, approval_id, approver):
+        """A listed approver's denial is final: it voids a pending or approved record for good."""
+        rec = self._record(approval_id)
+        if rec is None or rec["status"] not in ("pending", "approved"):
+            return self._refuse(approver, approval_id, "DENIAL_REFUSED",
+                                "no open approval with that id")
+        if approver not in self.rules["approvers"]:
+            return self._refuse(approver, approval_id, "DENIAL_REFUSED",
+                                "%s is not an approver" % approver)
+        rec["status"] = "denied"
+        self._log(approver, "approval:%s" % approval_id, "DENIED", [])
+        return True, "denied"
+
     def release(self, approval_id, action):
         rec = self._record(approval_id)
         if rec is None or rec["status"] != "approved":

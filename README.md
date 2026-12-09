@@ -28,7 +28,7 @@ Teams are letting AI agents call tools, send messages, spend money and deploy co
 == tests
 .........................................................................
 ----------------------------------------------------------------------
-Ran 91 tests in 2.527s
+Ran 101 tests in 2.527s
 
 OK
 == mutants
@@ -40,6 +40,11 @@ baseline: unmutated copy passes
   killed   ci_gate always exits 0
   killed   regex operator disabled
   killed   approver list check removed
+  killed   denial does not void the record
+  killed   denial approver check removed
+  killed   denial allowed after release
+  killed   denied record can be approved again
+  killed   release ignores denied state
   killed   approval replay binding removed
   killed   ledger sequence check removed
   killed   ledger prev_hash link check removed
@@ -68,7 +73,7 @@ baseline: unmutated copy passes
   killed   boolean version accepted in rules
   killed   approval id type check removed
   killed   ledger append I/O error left unwrapped
-mutants 35/35 killed
+mutants 40/40 killed
 == ci gate
 CI GATE: decisions match expect: 15/15
 CI GATE: ledger chain intact, head matches the hash written this run: yes
@@ -128,7 +133,7 @@ To make the check block merges, set the `compliance-gate` job in `.github/workfl
 ## Honesty statement
 
 - Every count in this repository comes from running the code. `bash check.sh` reproduces the test count, the mutant count and the 15/15, 7/7 and 7/7 results shown above.
-- The mutation check proves the tests have teeth. It breaks the code on purpose in 35 named ways, such as turning a deny into an allow or removing the separation-of-duties check, and each break must make a test fail. Early on, two ledger checks survived because other checks covered for them, so two tests now isolate them. All 35 mutants are now killed.
+- The mutation check proves the tests have teeth. It breaks the code on purpose in 40 named ways, such as turning a deny into an allow or removing the separation-of-duties check, and each break must make a test fail. Early on, two ledger checks survived because other checks covered for them, so two tests now isolate them. All 40 mutants are now killed.
 - A gap is reported, never passed. Empty input, an unmapped rule, a rule no example exercises, a malformed rules file or a damaged ledger turns the result RED instead of quietly passing.
 - The numbers in this file are tested. `ReadmeDriftTests` in `tests/test_compliance.py` fails when the test count, the mutant count, the policy gate output or the CI gate output printed above no longer matches what the tools print.
 - Hostile input is tested: a NaN amount is denied, a rules file with a non-finite limit or a boolean version is rejected, and a ledger path that cannot be written ends in exit 2 with a plain message, not a traceback.
