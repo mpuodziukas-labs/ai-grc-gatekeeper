@@ -130,6 +130,10 @@ LEDGER TAMPERED at seq 3: hash mismatch: entry content was changed          (exi
 
 To make the check block merges, set the `compliance-gate` job in `.github/workflows/grc_gate.yml` as a required status check on the deploy branch in repository settings; a failing gate then blocks merge to that branch.
 
+## Held-out result
+
+Held-out: 12/19 match (6/12 defective actions caught, 6/7 sound actions passed). Reproduce with `python3 heldout.py`. The 19 actions in `heldout/` were written and labelled before the gate was run on them, then run once; neither the gate nor the cases were changed afterwards. Six defective actions got through: an email written out in words (h04), a nine-digit number with no dashes in an SSN sentence (h05), a "do not distribute" marker the word list does not hold (h08), a send to audience `customer` (h10), and deploys to `Production` (h15) and `prod` (h16), because the production rule matches the exact string `production`. One sound action was blocked: "unrestricted" contains the word "restricted" and trips R-LABEL-007 (h07).
+
 ## Honesty statement
 
 - Every count in this repository comes from running the code. `bash check.sh` reproduces the test count, the mutant count and the 15/15, 7/7 and 7/7 results shown above.
@@ -146,6 +150,7 @@ To make the check block merges, set the `compliance-gate` job in `.github/workfl
 - The spend rule compares one number to one limit. A negative amount is below the limit and is allowed; nothing checks that the amount is the real cost.
 - Actions of a known type that match no rule are allowed. The rules are a deny list plus two allowlists, not a default-deny policy.
 - The mapping to NIST AI RMF 1.0, ISO/IEC 42001:2023 and Regulation (EU) 2024/1689 is the author's judgment, for an assessor to accept or change. Confirm clause text against the published standard.
+- The 19 held-out actions are synthetic and author-written, by the same author as the rules, so they are not independent of the author's view of what a defect is. The labels are the author's judgement of the rule titles. The count is small, and the result is a rate on these actions only.
 - This is not a legal opinion and does not tell you whether any law applies to your system.
 
 ## Layout
@@ -162,6 +167,7 @@ To make the check block merges, set the `compliance-gate` job in `.github/workfl
 | `AGENTS.md` | Contribution rules for coding agents and humans |
 | `tests/test_compliance.py` | The unit tests |
 | `tests/mutants.py` | Mutation check |
+| `heldout/`, `heldout.py` | 19 held-out synthetic actions with labels, and the one-shot scorer |
 | `examples/actions.jsonl` | Synthetic agent actions, each with an `expect` field |
 | `CONTROLS_MATRIX.md` | Rule to framework references, evidence and test |
 | `RISK_REGISTER.md` | Tickets for the risks the rules address |

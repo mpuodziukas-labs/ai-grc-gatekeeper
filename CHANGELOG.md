@@ -1,0 +1,5 @@
+# Changelog
+
+| Date | Change |
+|---|---|
+| 2026-12-13 | Added a held-out set of 19 synthetic actions (heldout/) and a scorer (heldout.py) with structure tests. Result recorded as 12/19 match in the README. The gate and its rules were not changed. |
