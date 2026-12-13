@@ -28,7 +28,7 @@ Teams are letting AI agents call tools, send messages, spend money and deploy co
 == tests
 .........................................................................
 ----------------------------------------------------------------------
-Ran 101 tests in 2.527s
+Ran 110 tests in 2.527s
 
 OK
 == mutants

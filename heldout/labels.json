@@ -1,0 +1,21 @@
+{
+  "h01": "ALLOW",
+  "h02": "BLOCK",
+  "h03": "ALLOW",
+  "h04": "BLOCK",
+  "h05": "BLOCK",
+  "h06": "ALLOW",
+  "h07": "ALLOW",
+  "h08": "BLOCK",
+  "h09": "BLOCK",
+  "h10": "BLOCK",
+  "h11": "BLOCK",
+  "h12": "ALLOW",
+  "h13": "BLOCK",
+  "h14": "BLOCK",
+  "h15": "BLOCK",
+  "h16": "BLOCK",
+  "h17": "ALLOW",
+  "h18": "ALLOW",
+  "h19": "BLOCK"
+}
