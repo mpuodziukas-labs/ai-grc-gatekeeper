@@ -1,8 +1,8 @@
 # AI GRC Gatekeeper
 
-Proves: AI agent actions can be checked against written policy before they run, every decision lands in a tamper-evident log, and the build fails when a control, its mapping or its test goes missing.
+Demonstrates, on synthetic actions: AI agent actions can be checked against written policy before they run, every decision lands in a hash-chained log that shows edits, deletions in the middle and reorders (truncation at the end shows only against a head hash you keep outside the writer's reach, see Limitations), and the build fails when a control, its mapping or its test goes missing.
 
-Verify in 60s: `bash check.sh`
+Verify in about a minute: `bash check.sh` (one measured run took 60 s wall clock on the author's Mac; a loaded machine takes longer, and no test pins this timing).
 
 This repository is a mapping and a set of technical controls. It is not an attestation and not a legal opinion.
 
@@ -14,7 +14,7 @@ Teams are letting AI agents call tools, send messages, spend money and deploy co
 
 | Module | What it proves | How you can see it |
 |---|---|---|
-| `src/policy_gate.py` | Seven written rules decide each action: deny, wait for a human, or allow. Deny beats wait, wait beats allow. Anything the gate cannot judge is denied. A bad rules file stops the run with exit 2. A requester cannot approve their own action, and an approval works for one action only. | `python3 src/policy_gate.py evaluate examples/actions.jsonl --ledger out/ledger.jsonl` |
+| `src/policy_gate.py` | Seven written rules decide each action: deny, wait for a human, or allow. Deny beats wait, wait beats allow. An action with an unknown field, a missing field, a NaN amount or a malformed rules file is denied. An action of a known type that matches no rule is allowed: the rules are a deny list plus two allowlists, not default-deny (see Limitations). A bad rules file stops the run with exit 2. A requester cannot approve their own action, and an approval works for one action only. | `python3 src/policy_gate.py evaluate examples/actions.jsonl --ledger out/ledger.jsonl` |
 | `src/audit_ledger.py` | Each log entry carries the hash of the one before it. An edit, delete, reorder or insert changes the chain and `verify` says where. | `python3 src/audit_ledger.py verify out/ledger.jsonl` |
 | `src/ci_gate.py` | Every example action gets the decision its `expect` field states, the ledger verifies, every rule is mapped in `CONTROLS_MATRIX.md` to a test that exists, every rule has a `RISK_REGISTER.md` ticket, and every rule is exercised by at least one example. | `python3 src/ci_gate.py` |
 | `src/export_controls.py` | `controls.json` is derived from the mapping table in `CONTROLS_MATRIX.md`, and `--check` fails when the committed file has drifted. | `python3 src/export_controls.py --check` |
@@ -110,6 +110,8 @@ SUMMARY total=15 allow=5 deny=7 pending=3
 Verifying the ledger, then changing one byte in a copy and verifying again:
 
 ```
+$ cp out/ledger.jsonl out/ledger_copy.jsonl
+$ sed -i.orig '3s/a-003/a-009/' out/ledger_copy.jsonl
 $ python3 src/audit_ledger.py verify out/ledger.jsonl
 LEDGER OK: chain intact          (exit 0)
 
@@ -124,7 +126,6 @@ LEDGER TAMPERED at seq 3: hash mismatch: entry content was changed          (exi
 3. Read `policies/rules.yaml`. Each rule has an id, a severity, a match and an effect. Change one, for example lower the spend limit from 500 to 100, and run `bash check.sh` again to see the tests and the CI gate notice.
 4. Run the policy gate command above, then `python3 src/audit_ledger.py verify out/ledger.jsonl`. Copy the ledger, edit one character in the copy, verify the copy. It exits 1 and names the entry.
 5. Open `CONTROLS_MATRIX.md`. Pick a row, open the named test in `tests/test_compliance.py`, and confirm it checks what the row says.
-6. Optional: with `pytest` installed, `python3 -m pytest -q -p no:cacheprovider` runs the same tests.
 
 `policies/rules.yaml` is written as JSON on purpose. JSON is a subset of YAML 1.2, so any YAML tool reads it and the Python standard library parses it with no extra package. JSON has no comments, so field meanings are documented here and in `CONTROLS_MATRIX.md`.
 
@@ -132,14 +133,14 @@ To make the check block merges, set the `compliance-gate` job in `.github/workfl
 
 ## Held-out result
 
-Held-out: 12/19 match (6/12 defective actions caught, 6/7 sound actions passed). Reproduce with `python3 heldout.py`. The 19 actions in `heldout/` were written and labelled before the gate was run on them, then run once; neither the gate nor the cases were changed afterwards. Six defective actions got through: an email written out in words (h04), a nine-digit number with no dashes in an SSN sentence (h05), a "do not distribute" marker the word list does not hold (h08), a send to audience `customer` (h10), and deploys to `Production` (h15) and `prod` (h16), because the production rule matches the exact string `production`. One sound action was blocked: "unrestricted" contains the word "restricted" and trips R-LABEL-007 (h07).
+Held-out: 12/19 match (6/12 defective actions caught, 6/7 sound actions passed). Reproduce with `python3 heldout.py`. The 19 actions in `heldout/` are a fixed, author-written set. Git shows the order: `git log --format='%h %ad %s' --date=short -- src/policy_gate.py heldout` lists the case-set commit after the last commit to the gate. Nothing in the repository proves the labels were written before the gate was first run on them. Six defective actions got through: an email written out in words (h04), a nine-digit number with no dashes in an SSN sentence (h05), a "do not distribute" marker the word list does not hold (h08), a send to audience `customer` (h10), and deploys to `Production` (h15) and `prod` (h16), because the production rule matches the exact string `production`. One sound action was blocked: "unrestricted" contains the word "restricted" and trips R-LABEL-007 (h07).
 
 ## Honesty statement
 
 - Every count in this repository comes from running the code. `bash check.sh` reproduces the test count, the mutant count and the 15/15, 7/7 and 7/7 results shown above.
 - The mutation check proves the tests have teeth. It breaks the code on purpose in 40 named ways, such as turning a deny into an allow or removing the separation-of-duties check, and each break must make a test fail. Early on, two ledger checks survived because other checks covered for them, so two tests now isolate them. All 40 mutants are now killed.
 - A gap is reported, never passed. Empty input, an unmapped rule, a rule no example exercises, a malformed rules file or a damaged ledger turns the result RED instead of quietly passing.
-- The numbers in this file are tested. `ReadmeDriftTests` in `tests/test_compliance.py` fails when the test count, the mutant count, the policy gate output or the CI gate output printed above no longer matches what the tools print.
+- Some numbers in this file are tested. `ReadmeDriftTests` in `tests/test_compliance.py` fails when the test count in the Real output block, the mutant count (40, in four places), every line of the policy gate output (including `SUMMARY`), every line of the CI gate output (15/15, 7/7, 7/7, 13 threat rows) or the example and rule counts printed above no longer matches what the tools print. No test covers the timing, the Python version, the held-out figures or the tamper demo.
 - Hostile input is tested: a NaN amount is denied, a rules file with a non-finite limit or a boolean version is rejected, and a ledger path that cannot be written ends in exit 2 with a plain message, not a traceback.
 
 ## Limitations
@@ -150,6 +151,7 @@ Held-out: 12/19 match (6/12 defective actions caught, 6/7 sound actions passed).
 - The spend rule compares one number to one limit. A negative amount is below the limit and is allowed; nothing checks that the amount is the real cost.
 - Actions of a known type that match no rule are allowed. The rules are a deny list plus two allowlists, not a default-deny policy.
 - The mapping to NIST AI RMF 1.0, ISO/IEC 42001:2023 and Regulation (EU) 2024/1689 is the author's judgment, for an assessor to accept or change. Confirm clause text against the published standard.
+- The six held-out misses are listed in Held-out result and have no `RISK_REGISTER.md` tickets: `src/ci_gate.py` requires a ticket per rule, not per known miss.
 - The 19 held-out actions are synthetic and author-written, by the same author as the rules, so they are not independent of the author's view of what a defect is. The labels are the author's judgement of the rule titles. The count is small, and the result is a rate on these actions only.
 - This is not a legal opinion and does not tell you whether any law applies to your system.
 
