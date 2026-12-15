@@ -10,3 +10,6 @@ heldout:
 	$(PY) heldout.py
 check:
 	bash check.sh
+
+.PHONY: selftest
+selftest: mutants  ## planted-bug run: every planted bug must be caught

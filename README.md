@@ -10,6 +10,14 @@ This repository is a mapping and a set of technical controls. It is not an attes
 
 Teams are letting AI agents call tools, send messages, spend money and deploy code. Policy documents say "a human approves production changes" and "no personal data leaves", but nothing in the pipeline checks it, and the log that would show what happened can be edited after the fact. A reviewer is left to trust a slide. This repo shows the smallest working version of the alternative: rules a machine can enforce, a human approval step that cannot be self-served or replayed, a log that shows tampering, and a CI check that keeps the paperwork and the code in step.
 
+## Quickstart
+
+```sh
+make test
+```
+
+`make selftest` runs the planted-bug check: each planted bug must make the tests fail.
+
 ## What each module shows
 
 | Module | What it shows | How you can see it |
