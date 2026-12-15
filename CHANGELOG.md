@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- docs: plain wording in README (2026-12-14)
+
 ## 2026-12-13
 - docs: README claims reconciled with code after hostile review
 
