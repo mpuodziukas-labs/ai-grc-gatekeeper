@@ -1,6 +1,6 @@
 # AI GRC Gatekeeper
 
-Shows, on synthetic actions: AI agent actions can be checked against written policy before they run, every decision lands in a hash-chained log that shows edits, deletions in the middle and reorders (truncation at the end shows only against a head hash you keep outside the writer's reach, see Limitations), and the build fails when a control, its mapping or its test goes missing.
+Shows: on synthetic actions, AI agent actions can be checked against written policy before they run, every decision lands in a hash-chained log that shows edits, deletions in the middle and reorders (truncation at the end shows only against a head hash you keep outside the writer's reach, see Limitations), and the build fails when a control, its mapping or its test goes missing.
 
 Run it in about a minute: `bash check.sh` (one measured run took 60 s wall clock on the author's Mac; a loaded machine takes longer, and no test pins this timing).
 
