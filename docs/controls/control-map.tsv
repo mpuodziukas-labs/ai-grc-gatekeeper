@@ -1,0 +1,5 @@
+framework	control_id	gate	title
+NIST-800-53r5	SA-11(7)	mutants	Verify Scope of Testing and Evaluation
+NIST-800-53r5	AU-9	tests	Protection of Audit Information
+NIST-AI-RMF	GOVERN 3.2	tests	Workforce diversity, equity, inclusion and accessibility
+NIST-AI-RMF	MEASURE 2.3	heldout	AI systems evaluated for trustworthy characteristics

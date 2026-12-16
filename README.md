@@ -1,14 +1,32 @@
 # AI GRC Gatekeeper
 
-Shows: on synthetic actions, AI agent actions can be checked against written policy before they run, every decision lands in a hash-chained log that shows edits, deletions in the middle and reorders (truncation at the end shows only against a head hash you keep outside the writer's reach, see Limitations), and the build fails when a control, its mapping or its test goes missing.
+Shows: on synthetic actions, AI agent actions can be checked against written policy before they run. Every decision lands in a hash-chained log that shows edits, deletions in the middle and reorders. Truncation at the end shows only against a head hash you keep outside the writer's reach, see Limitations. The build fails when a control, its mapping or its test goes missing.
 
-Run it in about a minute: `bash check.sh` (one measured run took 60 s wall clock on the author's Mac; a loaded machine takes longer, and no test pins this timing).
+<!-- if-then:begin sha=b0ca556b -->
+Detects a changed entry in the audit ledger of allow, deny and pending decisions.
+
+| if | then | expect |
+|---|---|---|
+| you want to see a planted one-byte edit (a-003 changed to a-009) in a copy of the ledger caught | run `bash scripts/planted-demo.sh` | exit 1, last lines below |
+
+```text
+LEDGER TAMPERED at seq 3: hash mismatch: entry content was changed
+```
+
+| caught | limit |
+|---|---|
+| ledger entry seq 3 flagged: hash mismatch, entry content was changed | Integrity, not authenticity: the ledger has no signature, and entries cut from the end are caught only if the head hash was recorded elsewhere. |
+
+Exit 1 here is the gate holding this repo's own planted cases. It does not grade any other result.
+<!-- if-then:end -->
+
+Run it in about a minute: `bash check.sh` (one measured run took 60 s wall clock on the author's Mac; a loaded machine takes longer. No test pins this timing).
 
 This repository is a mapping and a set of technical controls. It is not an attestation and not a legal opinion.
 
 ## The problem
 
-Teams are letting AI agents call tools, send messages, spend money and deploy code. Policy documents say "a human approves production changes" and "no personal data leaves", but nothing in the pipeline checks it, and the log that would show what happened can be edited after the fact. A reviewer is left to trust a slide. This repo shows the smallest working version of the alternative: rules a machine can enforce, a human approval step that cannot be self-served or replayed, a log that shows tampering, and a CI check that keeps the paperwork and the code in step.
+Teams are letting AI agents call tools, send messages, spend money and deploy code. Policy documents say "a human approves production changes" and "no personal data leaves", but nothing in the pipeline checks it. The log that would show what happened can be edited after the fact. A reviewer is left to trust a slide. This repo shows the smallest working version of the alternative. It has rules a machine can enforce. It has a human approval step that cannot be self-served or replayed. It has a log that shows tampering. It has a CI check that keeps the paperwork and the code in step.
 
 ## Quickstart
 
@@ -137,19 +155,19 @@ LEDGER TAMPERED at seq 3: hash mismatch: entry content was changed          (exi
 
 `policies/rules.yaml` is written as JSON on purpose. JSON is a subset of YAML 1.2, so any YAML tool reads it and the Python standard library parses it with no extra package. JSON has no comments, so field meanings are documented here and in `CONTROLS_MATRIX.md`.
 
-To make the check block merges, set the `compliance-gate` job in `.github/workflows/grc_gate.yml` as a required status check on the deploy branch in repository settings; a failing gate then blocks merge to that branch.
+To make the check block merges, set the `compliance-gate` job in `.github/workflows/grc_gate.yml` as a required status check on the deploy branch in repository settings. A failing gate then blocks merge to that branch.
 
 ## Held-out result
 
-Held-out: 12/19 match (6/12 defective actions caught, 6/7 sound actions passed). Reproduce with `python3 heldout.py`. The 19 actions in `heldout/` are a fixed, author-written set. Git shows the order: `git log --format='%h %ad %s' --date=short -- src/policy_gate.py heldout` lists the case-set commit after the last commit to the gate. Nothing in the repository shows the labels were written before the gate was first run on them. Six defective actions got through: an email written out in words (h04), a nine-digit number with no dashes in an SSN sentence (h05), a "do not distribute" marker the word list does not hold (h08), a send to audience `customer` (h10), and deploys to `Production` (h15) and `prod` (h16), because the production rule matches the exact string `production`. One sound action was blocked: "unrestricted" contains the word "restricted" and trips R-LABEL-007 (h07).
+Held-out: 12/19 match (6/12 defective actions caught, 6/7 sound actions passed). Reproduce with `python3 heldout.py`. The 19 actions in `heldout/` are a fixed, author-written set. Git shows the order: `git log --format='%h %ad %s' --date=short -- src/policy_gate.py heldout` lists the case-set commit after the last commit to the gate. Nothing in the repository shows the labels were written before the gate was first run on them. Six defective actions got through. They are an email written out in words (h04) and a nine-digit number with no dashes in an SSN sentence (h05). They are also a "do not distribute" marker the word list does not hold (h08) and a send to audience `customer` (h10). The last are deploys to `Production` (h15) and `prod` (h16), because the production rule matches the exact string `production`. One sound action was blocked: "unrestricted" contains the word "restricted" and trips R-LABEL-007 (h07).
 
 ## Honesty statement
 
 - Every count in this repository comes from running the code. `bash check.sh` reproduces the test count, the mutant count and the 15/15, 7/7 and 7/7 results shown above.
-- The mutation check shows the tests have teeth. It breaks the code on purpose in 40 named ways, such as turning a deny into an allow or removing the separation-of-duties check, and each break must make a test fail. Early on, two ledger checks survived because other checks covered for them, so two tests now isolate them. All 40 mutants are now killed.
-- A gap is reported, never passed. Empty input, an unmapped rule, a rule no example exercises, a malformed rules file or a damaged ledger turns the result RED instead of quietly passing.
-- Some numbers in this file are tested. `ReadmeDriftTests` in `tests/test_compliance.py` fails when the test count in the Real output block, the mutant count (40, in four places), every line of the policy gate output (including `SUMMARY`), every line of the CI gate output (15/15, 7/7, 7/7, 13 threat rows) or the example and rule counts printed above no longer matches what the tools print. No test covers the timing, the Python version, the held-out figures or the tamper demo.
-- Hostile input is tested: a NaN amount is denied, a rules file with a non-finite limit or a boolean version is rejected, and a ledger path that cannot be written ends in exit 2 with a plain message, not a traceback.
+- The mutation check shows the tests have teeth. It breaks the code on purpose in 40 named ways, such as turning a deny into an allow or removing the separation-of-duties check. Each break must make a test fail. Early on, two ledger checks survived because other checks covered for them, so two tests now isolate them. All 40 mutants are now killed.
+- A gap is reported, never passed. Empty input, an unmapped rule, a rule no example exercises, a malformed rules file or a damaged ledger turns the result RED. The gate never passes quietly.
+- Some numbers in this file are tested. `ReadmeDriftTests` in `tests/test_compliance.py` fails when a number no longer matches what the tools print. It checks the test count in the Real output block and the mutant count (40, in four places). It checks every line of the policy gate output (including `SUMMARY`). It checks every line of the CI gate output (15/15, 7/7, 7/7, 13 threat rows). It checks the example and rule counts printed above. No test covers the timing, the Python version, the held-out figures or the tamper demo.
+- Hostile input is tested. A NaN amount is denied. A rules file with a non-finite limit or a boolean version is rejected. A ledger path that cannot be written ends in exit 2 with a plain message, not a traceback.
 
 ## Limitations
 
@@ -160,7 +178,7 @@ Held-out: 12/19 match (6/12 defective actions caught, 6/7 sound actions passed).
 - Actions of a known type that match no rule are allowed. The rules are a deny list plus two allowlists, not a default-deny policy.
 - The mapping to NIST AI RMF 1.0, ISO/IEC 42001:2023 and Regulation (EU) 2024/1689 is the author's judgment, for an assessor to accept or change. Confirm clause text against the published standard.
 - The six held-out misses are listed in Held-out result and have no `RISK_REGISTER.md` tickets: `src/ci_gate.py` requires a ticket per rule, not per known miss.
-- The 19 held-out actions are synthetic and author-written, by the same author as the rules, so they are not independent of the author's view of what a defect is. The labels are the author's judgement of the rule titles. The count is small, and the result is a rate on these actions only.
+- The 19 held-out actions are synthetic and author-written, by the same author as the rules. They are not independent of the author's view of what a defect is. The labels are the author's judgement of the rule titles. The count is small, and the result is a rate on these actions only.
 - This is not a legal opinion and does not tell you whether any law applies to your system.
 
 ## Layout
